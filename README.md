@@ -22,6 +22,7 @@ ever run.
 1. [**Classes**](#share-objects-with-classes): shared objects whose methods can change their fields
 1. [**Concurrency**](#run-work-on-threads): threads and `async`, free of data races
 1. [**Packages**](#organize-code-into-packages): a folder is a package, and imports are string paths
+1. [**Official packages**](#use-the-official-packages): `http` and `crypto`, in pure Vertex
 1. [**C interop**](#call-c-code): C functions and types, called directly
 
 Read the [usage guide](https://github.com/vertex-language/vertex/blob/main/src/doc/reference/usage.md)
@@ -45,8 +46,9 @@ git clone https://github.com/vertex-language/obsidian
 cd vertex && ./x build
 ```
 
-`rustup` picks the right Rust toolchain for you, and the compiler is written to
-`target/debug/vsc`.
+`rustup` picks the right Rust toolchain for you. The build writes the package
+tool, `vertex` (`target/debug/vertex`), and the compiler, `vsc`
+(`target/debug/vsc`).
 
 ### Run your first program
 
@@ -54,11 +56,18 @@ Create a file called `hello.vs`:
 
 <img src="docs/assets/snippets/hello.png" alt="hello.vs: package main, with a main function that prints Hello, Vertex!" width="100%">
 
-Then compile and run it:
+Then run it:
 
 ```bash
-vsc hello.vs -o hello
-./hello
+vertex run hello.vs
+```
+
+Or create a package with a `vs.mod` manifest:
+
+```bash
+vertex new hello
+cd hello
+vertex run
 ```
 
 ## Learn the language
@@ -76,7 +85,7 @@ Methods go in an `implement` block, or one at a time with a receiver. The
 receiver says whether a method reads its value (`&Point`) or changes it
 (`&mut Point`).
 
-<img src="docs/assets/snippets/methods.png" alt="A Point struct with a new function, a length method on &Point and a scale method on &mut Point, printing 10" width="100%">
+<img src="docs/assets/snippets/methods.png" alt="A Point struct with a new function, a distance method on &Point and a scale method on &mut Point, printing 14" width="100%">
 
 ### Model data with enums
 
@@ -140,7 +149,7 @@ Threads share state through `Arc` and `Mutex`. A function literal given to
 `async func` compiles to a state machine that keeps only what it needs across
 each `.await`. `async func main` runs without any setup.
 
-<img src="docs/assets/snippets/async.png" alt="An async fetchLen function, with two calls run together by task.join" width="100%">
+<img src="docs/assets/snippets/async.png" alt="An async brew function that sleeps, with two calls run together by task.join, finishing in 300ms rather than 500" width="100%">
 
 ## Organize code into packages
 
@@ -149,36 +158,78 @@ of files to keep. A program starts at `func main()` in package `main`.
 
 ```
 geo/
-├── main.vs
-└── geometry/
-    └── geometry.vs
+├── vs.mod
+└── src/
+    ├── main.vs
+    └── geometry/
+        └── geometry.vs
 ```
 
-<img src="docs/assets/snippets/package-geometry.png" alt="geometry/geometry.vs: package geometry, with a public Point struct and a public distance function" width="100%">
+<img src="docs/assets/snippets/package-geometry.png" alt="geometry/geometry.vs: package geometry, with a public Rect struct and a public area function" width="100%">
 
-<img src="docs/assets/snippets/package-main.png" alt="main.vs: imports ./geometry as geo along with Point, and prints the distance between two points, 5" width="100%">
+<img src="docs/assets/snippets/package-main.png" alt="main.vs: imports ./geometry as geo along with Rect, and prints the area of a 3 by 4 Rect, 12" width="100%">
 
 ```bash
-vsc main.vs -o geo
+vertex run
 ```
 
-Imports are string paths. `import "std/fs"` binds `fs`,
-`import { HashMap } from "std/collections"` brings in single names, and
-`import geo, { Point } from "./geometry"` does both. `Option`, `Result`, `Vec`,
+No file name is special: the `package` line decides what a folder builds.
+`package main` is a program, and any other name is a library.
+
+Imports are string paths. `import "fs"` binds `fs`,
+`import { HashMap } from "collections"` brings in single names, and
+`import geo, { Rect } from "./geometry"` does both. `Option`, `Result`, `Vec`,
 `Box` and the common traits need no import.
+
+A path says who owns what it names: a bare name (`"fs"`, `"http"`) is the
+Vertex project's, `"@acme/web"` is a community package under its owner's
+scope, and `"./geometry"` is one of your own folders.
 
 Names are private to their package unless you mark them `package` (visible to
 the whole library) or `public` (visible to everyone).
 
 ## Use the standard library
 
+Every program gets `core`, `alloc` and `std` without asking. Their packages
+are imported by bare name, with no `std/` prefix.
+
 | | |
 | :--- | :--- |
-| Core | `std/fmt` · `std/ops` · `std/num` · `std/mem` |
-| Data | `std/collections` · `std/rc` |
-| System | `std/fs` · `std/io` · `std/ffi` |
-| Concurrency | `std/thread` · `std/sync` · `std/sync/mpsc` · `std/task` |
-| Networking | `net/http` |
+| Core | `fmt` · `ops` · `num` · `mem` · `iter` |
+| Data | `collections` · `rc` · `bytes` |
+| System | `fs` · `io` · `env` · `process` · `ffi` |
+| Concurrency | `thread` · `sync` · `channel` · `task` · `time` |
+| Networking | `net` |
+
+### Read and write files
+
+<img src="docs/assets/snippets/files.png" alt="Writing notes.txt with fs.writeTextBlocking, reading it back, and printing each numbered line" width="100%">
+
+## Use the official packages
+
+Packages the Vertex project publishes have bare names, like std's, and are
+added with `vertex add`. They're written in Vertex, with no C underneath.
+
+| | |
+| :--- | :--- |
+| [`http`](https://github.com/vertex-language/http) | HTTP/1.1 clients and servers on std's async runtime |
+| [`crypto`](https://github.com/vertex-language/crypto) | SHA-2, HMAC, HKDF and ChaCha20-Poly1305, constant-time where it matters |
+
+### Serve HTTP
+
+```bash
+vertex add http --git https://github.com/vertex-language/http
+```
+
+<img src="docs/assets/snippets/http.png" alt="An async handle function routing / and /hello/name with Response.fromText, and a main that runs http.serve on port 8080" width="100%">
+
+### Hash, sign and encrypt
+
+```bash
+vertex add crypto --git https://github.com/vertex-language/crypto
+```
+
+<img src="docs/assets/snippets/crypto.png" alt="Hashing with Sha256, signing and verifying with Hmac, deriving a key with Hkdf, then sealing and opening a message with ChaCha20Poly1305" width="100%">
 
 ## Call C code
 
@@ -190,14 +241,15 @@ scope. Raw pointers and calls the compiler can't check go inside
 
 ## Write tests
 
-Mark a function with `@test` to make it a test. `--test` builds every test into
-a program that runs them all.
+Mark a function with `@test` to make it a test, sync or `async`. `vertex test`
+builds every test into a runner and runs them all, or the ones whose names
+match a filter.
 
-<img src="docs/assets/snippets/tests.png" alt="A double function and a doublesNegatives test using assertEq" width="100%">
+<img src="docs/assets/snippets/tests.png" alt="math.vs: package math, with a public double function and a doublesNegatives test using assertEq" width="100%">
 
 ```bash
-vsc math.vs --test -o math-tests
-./math-tests
+vertex test
+vertex test doubles
 ```
 
 ## Coming from Rust
@@ -209,7 +261,7 @@ TypeScript and Scala. Everything else is written as in Rust.
 
 | | Rust | Vertex |
 | :--- | :--- | :--- |
-| 1 | `mod`, `use std::fs;`, `use a::B;` | `package main`, `import "std/fs"`, `import { B } from "a"` |
+| 1 | `mod`, `use std::fs;`, `use a::B;` | `package main`, `import "fs"`, `import { B } from "a"` |
 | 2 | `i64`, `f64`, `usize`, `String`, `&str`, `!` | `int64`, `float64`, `uint`, `string`, `&string`, `never` |
 | 3 | `Rc<RefCell<T>>` | `class` |
 | 4 | `fn` | `func` |
@@ -228,7 +280,8 @@ TypeScript and Scala. Everything else is written as in Rust.
 
 - [**Usage guide**](https://github.com/vertex-language/vertex/blob/main/src/doc/reference/usage.md): every feature, side by side with Rust
 - [**Grammar**](https://github.com/vertex-language/vertex/blob/main/src/doc/reference/grammar.md): Rust's grammar, with each change marked
-- [**Compiler**](https://github.com/vertex-language/vertex): building `vsc`, its commands and its targets
+- [**Compiler**](https://github.com/vertex-language/vertex): building `vsc` and `vertex`, their commands and targets
+- [**Snippets**](https://github.com/vertex-language/vertex/tree/main/docs/snippets): the programs pictured here, checked to build and run
 - [**Editor support**](https://github.com/vertex-language/vscode-vertex): Vertex in VS Code
 
 ## Repositories
@@ -237,6 +290,8 @@ TypeScript and Scala. Everything else is written as in Rust.
 | :--- | :--- |
 | [`vertex`](https://github.com/vertex-language/vertex) | The compiler, `vsc`, and the core library |
 | [`obsidian`](https://github.com/vertex-language/obsidian) | The native backend: code generation and linking |
+| [`http`](https://github.com/vertex-language/http) | The official HTTP package |
+| [`crypto`](https://github.com/vertex-language/crypto) | The official cryptography package |
 | [`vscode-vertex`](https://github.com/vertex-language/vscode-vertex) | Editor support |
 | [`website`](https://github.com/vertex-language/website) | The website |
 
