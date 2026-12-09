@@ -185,7 +185,7 @@ A path says who owns what it names: a bare name (`"fs"`, `"http"`) is the
 Vertex project's, `"@acme/web"` is a community package under its owner's
 scope, and `"./geometry"` is one of your own folders.
 
-Names are private to their package unless you mark them `package` (visible to
+Names are private to their package unless you mark them `internal` (visible to
 the whole library) or `public` (visible to everyone).
 
 ## Use the standard library
@@ -266,7 +266,7 @@ TypeScript and Scala. Everything else is written as in Rust.
 | 3 | `Rc<RefCell<T>>` | `class` |
 | 4 | `fn` | `func` |
 | 5 | `let mut x` | `var x` |
-| 6 | `pub`, `pub(crate)` | `public`, `package` |
+| 6 | `pub`, `pub(crate)` | `public`, `internal` |
 | 7 | `fs::read_to_string`, `Status::Todo` | `fs.readToString`, `Status.Todo` |
 | 8 | `impl Task { … }` | `implement Task { … }`, or `func (t: &Task) m()` |
 | 9 | `#[derive(Debug)]` | `@derive(Debug)` |
