@@ -21,8 +21,8 @@ ever run.
 1. [**Errors as values**](#handle-errors): `Result` and `?` instead of exceptions
 1. [**Classes**](#share-objects-with-classes): shared objects whose methods can change their fields
 1. [**Concurrency**](#run-work-on-threads): threads and `async`, free of data races
-1. [**Packages**](#organize-code-into-packages): a folder is a package, and imports are string paths
-1. [**Official packages**](#use-the-official-packages): `http` and `crypto`, in pure Vertex
+1. [**Packages and modules**](#organize-code-into-packages-and-modules): a folder is a package, a `vs.mod` makes a module, and imports are string paths
+1. [**Official modules**](#use-the-official-modules): `http` and `crypto`, in pure Vertex
 1. [**C interop**](#call-c-code): C functions and types, called directly
 
 Read the [usage guide](https://github.com/vertex-language/vertex/blob/main/src/doc/reference/usage.md)
@@ -62,7 +62,7 @@ Then run it:
 vertex run hello.vs
 ```
 
-Or create a package with a `vs.mod` manifest:
+Or create a module with a `vs.mod` manifest:
 
 ```bash
 vertex new hello
@@ -151,10 +151,14 @@ each `.await`. `async func main` runs without any setup.
 
 <img src="docs/assets/snippets/async.png" alt="An async brew function that sleeps, with two calls run together by task.join, finishing in 300ms rather than 500" width="100%">
 
-## Organize code into packages
+## Organize code into packages and modules
 
 A folder is a package, and every `.vs` file in it belongs to it, with no list
 of files to keep. A program starts at `func main()` in package `main`.
+
+A module is a folder with a `vs.mod` and every package under it, as in Go.
+A module is built as one unit, has one version, and is what `vertex add`
+adds as a dependency.
 
 ```
 geo/
@@ -182,11 +186,11 @@ Imports are string paths. `import "fs"` binds `fs`,
 `Box` and the common traits need no import.
 
 A path says who owns what it names: a bare name (`"fs"`, `"http"`) is the
-Vertex project's, `"@acme/web"` is a community package under its owner's
-scope, and `"./geometry"` is one of your own folders.
+Vertex project's, `"@acme/web"` is a community module under its owner's
+scope, and `"./geometry"` is one of your own module's folders.
 
 Names are private to their package unless you mark them `internal` (visible to
-the whole library) or `public` (visible to everyone).
+the whole module) or `public` (visible to everyone).
 
 ## Use the standard library
 
@@ -205,9 +209,9 @@ are imported by bare name, with no `std/` prefix.
 
 <img src="docs/assets/snippets/files.png" alt="Writing notes.txt with fs.writeTextBlocking, reading it back, and printing each numbered line" width="100%">
 
-## Use the official packages
+## Use the official modules
 
-Packages the Vertex project publishes have bare names, like std's, and are
+Modules the Vertex project publishes have bare names, like std's, and are
 added with `vertex add`. They're written in Vertex, with no C underneath.
 
 | | |
