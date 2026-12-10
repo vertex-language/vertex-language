@@ -62,7 +62,7 @@ Then run it:
 vertex run hello.vs
 ```
 
-Or create a module with a `vs.mod` manifest:
+Or create a module, a folder with a `vs.mod` manifest:
 
 ```bash
 vertex new hello
@@ -163,10 +163,9 @@ adds as a dependency.
 ```
 geo/
 ├── vs.mod
-└── src/
-    ├── main.vs
-    └── geometry/
-        └── geometry.vs
+├── main.vs
+└── geometry/
+    └── geometry.vs
 ```
 
 <img src="docs/assets/snippets/package-geometry.png" alt="geometry/geometry.vs: package geometry, with a public Rect struct and a public area function" width="100%">
@@ -179,6 +178,12 @@ vertex run
 
 No file name is special: the `package` line decides what a folder builds.
 `package main` is a program, and any other name is a library.
+
+The folder holding `vs.mod` is the module's root package. A library module can
+carry programs too: any folder under it whose files say `package main`, such
+as `examples/hello/`, is a program of its own that imports the library by
+name. `vertex build` builds the library and every program, and
+`vertex run ./examples/hello` runs one.
 
 Imports are string paths. `import "fs"` binds `fs`,
 `import { HashMap } from "collections"` brings in single names, and
