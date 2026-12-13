@@ -13,6 +13,19 @@ ever run.
 
 <img src="docs/assets/snippets/hero.png" alt="A Task struct with a Status enum, an isOpen method, and a loop that prints the open tasks" width="100%">
 
+### Install
+
+```bash
+curl -fsSL https://vertex-language.github.io/install.sh | sh
+```
+
+That installs `vertex`, `vsc` and the standard library into `~/.vertex` and puts
+`~/.vertex/bin` on your `PATH`. Check it with `vertex --version`. On Linux,
+programs link through the system C compiler, so install `cc` too (Debian or
+Ubuntu: `sudo apt install build-essential`). On Windows, run the command in
+[WSL](https://learn.microsoft.com/windows/wsl/install) for now: `vsc` can't
+link Windows programs yet.
+
 ### Core concepts
 
 1. [**Ownership and borrowing**](#own-and-borrow-memory): every value has one owner, and the compiler checks every borrow
@@ -32,23 +45,15 @@ for the full syntax.
 
 ## Quickstart
 
-### Build the compiler
+### Install Vertex
 
-The compiler, `vsc`, is written in Rust and builds from two sibling checkouts:
-[`vertex`](https://github.com/vertex-language/vertex) and
-[`obsidian`](https://github.com/vertex-language/obsidian), its native backend.
-Install [rustup](https://rustup.rs), then run the following:
-
-```bash
-mkdir vertex-src && cd vertex-src
-git clone https://github.com/vertex-language/vertex
-git clone https://github.com/vertex-language/obsidian
-cd vertex && ./x build
-```
-
-`rustup` picks the right Rust toolchain for you. The build writes the package
-tool, `vertex` (`target/debug/vertex`), and the compiler, `vsc`
-(`target/debug/vsc`).
+Run the installer from [Install](#install) above. It downloads the
+[latest release](https://github.com/vertex-language/vertex/releases/latest),
+checks it against the release's checksums, and installs `vertex` (the module
+tool) and `vsc` (the compiler) into `~/.vertex/bin`. To pin a version, install
+somewhere else, or build the compiler from source, see
+[Install Vertex](https://github.com/vertex-language/vertex#install-vertex) in
+the compiler's repository.
 
 ### Run your first program
 
