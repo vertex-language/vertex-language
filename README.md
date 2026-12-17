@@ -3,28 +3,36 @@
 </p>
 
 **Vertex** is a general-purpose programming language for AI, cloud, systems and
-apps. It compiles to fast, native code, and it checks ownership and borrowing at
-compile time, so programs are memory safe and free of data races before they
+apps. It compiles to fast, native code across macOS, Linux and Windows, runs
+GPU kernels on Metal, CUDA and AMD HIP, and checks ownership and borrowing at
+compile time so programs are memory safe and free of data races before they
 ever run.
 
 > [!NOTE]
-> Looking for the compiler source? `vsc` and the core library live in
-> [vertex-language/vertex](https://github.com/vertex-language/vertex).
+> Looking for the compiler source? `vsc`, `vertex`, and the standard library
+> live in [vertex-language/vertex](https://github.com/vertex-language/vertex).
 
 <img src="docs/assets/snippets/hero.png" alt="A Task struct with a Status enum, an isOpen method, and a loop that prints the open tasks" width="100%">
 
 ### Install
 
 ```bash
+# Linux and macOS
 curl -fsSL https://vertex-language.github.io/install.sh | sh
 ```
 
-That installs `vertex`, `vsc` and the standard library into `~/.vertex` and puts
-`~/.vertex/bin` on your `PATH`. Check it with `vertex --version`. On Linux,
-programs link through the system C compiler, so install `cc` too (Debian or
-Ubuntu: `sudo apt install build-essential`). On Windows, run the command in
-[WSL](https://learn.microsoft.com/windows/wsl/install) for now: `vsc` can't
-link Windows programs yet.
+```powershell
+# Windows (PowerShell)
+irm https://vertex-language.github.io/install.ps1 | iex
+```
+
+The installer downloads the
+[latest release](https://github.com/vertex-language/vertex/releases/latest),
+verifies its checksum, installs `vertex`, `vsc` and the standard library into
+`~/.vertex` (or `%USERPROFILE%\.vertex` on Windows), and adds it to your
+`PATH`. Check it with `vertex --version`. On macOS and Windows, `vsc` links
+programs natively with no SDK or Visual Studio required; on Linux, install the
+system C compiler (`sudo apt install build-essential` on Debian/Ubuntu).
 
 ### Core concepts
 
@@ -34,8 +42,10 @@ link Windows programs yet.
 1. [**Errors as values**](#handle-errors): `Result` and `?` instead of exceptions
 1. [**Classes**](#share-objects-with-classes): shared objects whose methods can change their fields
 1. [**Concurrency**](#run-work-on-threads): threads and `async`, free of data races
-1. [**Packages and modules**](#organize-code-into-packages-and-modules): a folder is a package, a `vs.mod` makes a module, and imports are string paths
-1. [**Official modules**](#use-the-official-modules): `http` and `crypto`, in pure Vertex
+1. [**GPU computing**](#compute-on-the-gpu): `kernel func` on Metal, CUDA, AMD HIP and CPU
+1. [**Macros**](#write-macros): hygienic declarative `macro` items and procedural `@derive` macros
+1. [**Packages and modules**](#organize-code-into-packages-and-modules): a folder is a package, an Apple Pkl `vs.mod` makes a module, and `vertex add` fetches dependencies
+1. [**Official modules**](#use-the-official-modules): 17 pure-Vertex packages covering HTTP, TLS, crypto, JSON, regex, tensors, safetensors, Hugging Face Hub and native windows
 1. [**C interop**](#call-c-code): C functions and types, called directly
 
 Read the [usage guide](https://github.com/vertex-language/vertex/blob/main/src/doc/reference/usage.md)
@@ -47,10 +57,7 @@ for the full syntax.
 
 ### Install Vertex
 
-Run the installer from [Install](#install) above. It downloads the
-[latest release](https://github.com/vertex-language/vertex/releases/latest),
-checks it against the release's checksums, and installs `vertex` (the module
-tool) and `vsc` (the compiler) into `~/.vertex/bin`. To pin a version, install
+Run the installer from [Install](#install) above. To pin a version, install
 somewhere else, or build the compiler from source, see
 [Install Vertex](https://github.com/vertex-language/vertex#install-vertex) in
 the compiler's repository.
@@ -156,18 +163,40 @@ each `.await`. `async func main` runs without any setup.
 
 <img src="docs/assets/snippets/async.png" alt="An async brew function that sleeps, with two calls run together by task.join, finishing in 300ms rather than 500" width="100%">
 
+### Compute on the GPU
+
+Write GPU compute kernels directly in Vertex with `kernel func`. The same
+kernel runs on Apple Silicon (Metal), NVIDIA GPUs (CUDA), AMD GPUs (ROCm HIP),
+or an automatic CPU fallback (`VERTEX_GPU=cpu`), with `float16`, `bfloat16`,
+SIMD vectors (`float32x4`, `float16x8`), shared `group var` memory, and a
+built-in GPU race checker (`vertex test --gpu-check`).
+
+<img src="docs/assets/snippets/saxpy.png" alt="A saxpy GPU kernel func launched over one million float32 elements with launchBlocking" width="100%">
+
+### Write macros
+
+Declarative `macro` items support pattern matching, repetitions, recursion and
+hygiene, without `!` at call sites. For custom `@derive`, attribute and
+function-like macros, procedural macro modules (`kind = "macro"` in `vs.mod`)
+transform `macros.TokenStream` values directly using
+[`syntax`](https://github.com/vertex-language/syntax) and
+[`quote`](https://github.com/vertex-language/quote).
+
+<img src="docs/assets/snippets/macros.png" alt="Declarative macro items sum and newType using metavariables, repetitions, and @derive" width="100%">
+
 ## Organize code into packages and modules
 
 A folder is a package, and every `.vs` file in it belongs to it, with no list
 of files to keep. A program starts at `func main()` in package `main`.
 
-A module is a folder with a `vs.mod` and every package under it, as in Go.
+A module is a folder with a `vs.mod` manifest and every package under it.
 A module is built as one unit, has one version, and is what `vertex add`
 adds as a dependency.
 
 ```
 geo/
 ├── vs.mod
+├── vs.sum
 ├── main.vs
 └── geometry/
     └── geometry.vs
@@ -191,16 +220,32 @@ name. `vertex build` builds the library and every program, and
 `vertex run ./examples/hello` runs one.
 
 Imports are string paths. `import "fs"` binds `fs`,
-`import { HashMap } from "collections"` brings in single names, and
-`import geo, { Rect } from "./geometry"` does both. `Option`, `Result`, `Vec`,
-`Box` and the common traits need no import.
-
-A path says who owns what it names: a bare name (`"fs"`, `"http"`) is the
-Vertex project's, `"@acme/web"` is a community module under its owner's
-scope, and `"./geometry"` is one of your own module's folders.
+`import { HashMap } from "collections"` brings in single names,
+`import geo, { Rect } from "./geometry"` does both, and `public import`
+re-exports names from another package. `Option`, `Result`, `Vec`, `Box` and
+the common traits need no import.
 
 Names are private to their package unless you mark them `internal` (visible to
 the whole module) or `public` (visible to everyone).
+
+### Manifest (`vs.mod`) and dependencies
+
+`vs.mod` and `vs.sum` use [Apple Pkl](https://pkl-lang.org/) syntax for
+dependencies, optional features, target-specific deps, `devDeps`, workspaces
+and local `patch` overrides:
+
+<img src="docs/assets/snippets/vsmod.png" alt="A v2 Apple Pkl vs.mod manifest declaring name, version, deps with features, a scoped git dependency, and a macOS target dependency" width="100%">
+
+Official packages resolve by bare name, and community packages by `@owner/repo`:
+
+```bash
+vertex add http                        # official vertex-language/http
+vertex add serial -F derive            # enable optional feature
+vertex add @acme/log                   # github.com/acme/log
+vertex add ../local-lib                # local path dependency
+vertex sync --locked                   # verify & fetch exact vs.sum lockfile
+vertex tree                            # inspect the resolved dependency graph
+```
 
 ## Use the standard library
 
@@ -209,26 +254,42 @@ are imported by bare name, with no `std/` prefix.
 
 | | |
 | :--- | :--- |
-| Core | `fmt` · `ops` · `num` · `mem` · `iter` |
-| Data | `collections` · `rc` · `bytes` |
-| System | `fs` · `io` · `env` · `process` · `ffi` |
+| Core | `fmt` · `ops` · `num` · `mem` · `iter` · `any` · `cmp` · `hash` · `simd` · `macros` |
+| Data | `collections` · `rc` · `bytes` · `encoding` · `random` |
+| System | `fs` · `path` · `io` · `env` · `process` · `signal` · `ffi` |
 | Concurrency | `thread` · `sync` · `channel` · `task` · `time` |
 | Networking | `net` |
+| GPU | `gpu` |
 
 ## Use the official modules
 
-Modules the Vertex project publishes have bare names, like std's, and are
-added with `vertex add`. They're written in Vertex, with no C underneath.
+Official modules have bare names and are added with `vertex add <name>`. All
+are written in pure Vertex with zero C dependencies.
 
-| | |
-| :--- | :--- |
-| [`http`](https://github.com/vertex-language/http) | HTTP/1.1 clients and servers on std's async runtime |
-| [`crypto`](https://github.com/vertex-language/crypto) | SHA-2, HMAC, HKDF and ChaCha20-Poly1305, constant-time where it matters |
+| Category | Module | Description |
+| :--- | :--- | :--- |
+| **Networking** | [`http`](https://github.com/vertex-language/http) | HTTP/1.1 client, thread-per-core async server, HTTPS, sans-I/O codec |
+| | [`tls`](https://github.com/vertex-language/tls) | TLS 1.3 client, server and sans-I/O core with post-quantum `X25519MLKEM768` |
+| | [`websocket`](https://github.com/vertex-language/websocket) | RFC 6455 WebSocket client, server and full-duplex sessions |
+| | [`url`](https://github.com/vertex-language/url) | WHATWG-compliant URL parser, resolver, builders and percent-encoding |
+| **Security** | [`crypto`](https://github.com/vertex-language/crypto) | SHA-2/3, BLAKE3, HMAC, HKDF, AEADs, Argon2id, Ed25519, ECDSA, RSA, X.509, HPKE, ML-KEM, ML-DSA |
+| **Data & Text** | [`serial`](https://github.com/vertex-language/serial) | Format-agnostic serialization framework with `@derive(Serialize, Deserialize)` |
+| | [`json`](https://github.com/vertex-language/json) | Typed and dynamic `Value` JSON serialization built on `serial` |
+| | [`regex`](https://github.com/vertex-language/regex) | Linear-time O(mn) Unicode regular expressions, `RegexSet`, and raw byte matching |
+| | [`indexmap`](https://github.com/vertex-language/indexmap) | Insertion-order-preserving `IndexMap<K, V>` and `IndexSet<T>` |
+| **AI & ML** | [`tensor`](https://github.com/vertex-language/tensor) | N-dimensional arrays on Metal, CUDA, HIP and CPU with broadcasting and matmul |
+| | [`safetensors`](https://github.com/vertex-language/safetensors) | Zero-copy, memory-mapped `.safetensors` reader, writer and sharded checkpoints |
+| | [`hf`](https://github.com/vertex-language/hf) | Community Hugging Face Hub client with resumable downloads and `$HF_HUB_CACHE` |
+| **GUI & OS** | [`window`](https://github.com/vertex-language/window) | Cross-platform windows, async event streams, clipboard, dialogs and headless testing |
+| | [`darwin`](https://github.com/vertex-language/darwin) | Direct Apple Objective-C runtime, AppKit, CoreGraphics, QuartzCore and Metal bindings |
+| | [`windows`](https://github.com/vertex-language/windows) | Direct Win32 DLL bindings (User32, GDI, DWM, COM, Registry, Shell) |
+| **Macros** | [`quote`](https://github.com/vertex-language/quote) | Token templating (`quote { ... }`, `quoteSpanned`, `formatIdent`) for procedural macros |
+| | [`syntax`](https://github.com/vertex-language/syntax) | Vertex AST and parser (`DeriveInput`, full items) for procedural macros |
 
 ### Serve HTTP
 
 ```bash
-vertex add http --git https://github.com/vertex-language/http
+vertex add http
 ```
 
 <img src="docs/assets/snippets/http.png" alt="An async handle function routing / and /hello/name with Response.fromText, and a main that runs http.serve on port 8080" width="100%">
@@ -236,10 +297,43 @@ vertex add http --git https://github.com/vertex-language/http
 ### Hash, sign and encrypt
 
 ```bash
-vertex add crypto --git https://github.com/vertex-language/crypto
+vertex add crypto
 ```
 
 <img src="docs/assets/snippets/crypto.png" alt="Hashing with Sha256, signing and verifying with Hmac, deriving a key with Hkdf, then sealing and opening a message with ChaCha20Poly1305" width="100%">
+
+### Serialize JSON with `@derive`
+
+```bash
+vertex add serial -F derive
+vertex add json
+```
+
+<img src="docs/assets/snippets/json.png" alt="A Release struct deriving Serialize and Deserialize, parsed from a raw JSON string and pretty-printed with json.toStringPretty" width="100%">
+
+### Match text with linear-time regex
+
+```bash
+vertex add regex
+```
+
+<img src="docs/assets/snippets/regex.png" alt="Named date capture groups in a raw regex string, iterated and unpacked with caps.extract" width="100%">
+
+### Compute with GPU tensors
+
+```bash
+vertex add tensor
+```
+
+<img src="docs/assets/snippets/tensor.png" alt="Creating float32 tensors, multiplying matrices with broadcast bias addition, and summing to 42 on the default GPU" width="100%">
+
+### Build native windows
+
+```bash
+vertex add window
+```
+
+<img src="docs/assets/snippets/window.png" alt="Opening a native 1280x720 window and handling CloseRequested, Escape key, and RedrawRequested events in an async loop" width="100%">
 
 ## Call C code
 
@@ -260,14 +354,15 @@ match a filter.
 ```bash
 vertex test
 vertex test doubles
+vertex test --gpu-check
 ```
 
 ## Coming from Rust
 
 Vertex keeps Rust's meaning: ownership, borrowing, traits, generics, `Result`
-and `?`, and async all work as they do in Rust, and the compiler reports Rust's
-error codes. Fourteen things are spelled differently, borrowing from Go, Swift,
-TypeScript and Scala. Everything else is written as in Rust.
+and `?`, macros, and async all work as they do in Rust, and the compiler
+reports Rust's error codes. Fourteen things are spelled differently, borrowing
+from Go, Swift, TypeScript and Scala. Everything else is written as in Rust.
 
 | | Rust | Vertex |
 | :--- | :--- | :--- |
@@ -292,18 +387,38 @@ TypeScript and Scala. Everything else is written as in Rust.
 - [**Grammar**](https://github.com/vertex-language/vertex/blob/main/src/doc/reference/grammar.md): Rust's grammar, with each change marked
 - [**Compiler**](https://github.com/vertex-language/vertex): building `vsc` and `vertex`, their commands and targets
 - [**Snippets**](https://github.com/vertex-language/vertex/tree/main/docs/snippets): the programs pictured here, checked to build and run
-- [**Editor support**](https://github.com/vertex-language/vscode-vertex): Vertex in VS Code
+- [**Editor support**](https://github.com/vertex-language/vscode-vertex): Vertex in VS Code (`.vs`, `vs.mod`, `vs.sum`)
 
 ## Repositories
 
+### Core & Tooling
+
 | | |
 | :--- | :--- |
-| [`vertex`](https://github.com/vertex-language/vertex) | The compiler, `vsc`, and the core library |
-| [`obsidian`](https://github.com/vertex-language/obsidian) | The native backend: code generation and linking |
-| [`http`](https://github.com/vertex-language/http) | The official HTTP package |
-| [`crypto`](https://github.com/vertex-language/crypto) | The official cryptography package |
-| [`vscode-vertex`](https://github.com/vertex-language/vscode-vertex) | Editor support |
+| [`vertex`](https://github.com/vertex-language/vertex) | The compiler (`vsc`), package manager (`vertex`), and standard library |
+| [`obsidian`](https://github.com/vertex-language/obsidian) | The native backend: code generation, GPU lowering, and linking |
+| [`vscode-vertex`](https://github.com/vertex-language/vscode-vertex) | VS Code syntax highlighting for `.vs`, `vs.mod` and `vs.sum` |
 | [`website`](https://github.com/vertex-language/website) | The website |
+
+### Official Packages
+
+[`http`](https://github.com/vertex-language/http) ·
+[`tls`](https://github.com/vertex-language/tls) ·
+[`websocket`](https://github.com/vertex-language/websocket) ·
+[`url`](https://github.com/vertex-language/url) ·
+[`crypto`](https://github.com/vertex-language/crypto) ·
+[`serial`](https://github.com/vertex-language/serial) ·
+[`json`](https://github.com/vertex-language/json) ·
+[`regex`](https://github.com/vertex-language/regex) ·
+[`indexmap`](https://github.com/vertex-language/indexmap) ·
+[`tensor`](https://github.com/vertex-language/tensor) ·
+[`safetensors`](https://github.com/vertex-language/safetensors) ·
+[`hf`](https://github.com/vertex-language/hf) ·
+[`window`](https://github.com/vertex-language/window) ·
+[`darwin`](https://github.com/vertex-language/darwin) ·
+[`windows`](https://github.com/vertex-language/windows) ·
+[`quote`](https://github.com/vertex-language/quote) ·
+[`syntax`](https://github.com/vertex-language/syntax)
 
 ## Contributing
 
